@@ -21,6 +21,7 @@ import android.view.accessibility.CaptioningManager;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
 
@@ -60,6 +61,22 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public final class PlayerHelper {
+    /**
+     * Pauses shorter than this do not cause any rewind when resuming.
+     * @see #calculateResumeRewindMillis(long, long)
+     */
+    public static final long RESUME_REWIND_MIN_PAUSE_MILLIS = 10_000;
+    /**
+     * The smallest rewind applied when resuming, as smaller ones would be barely noticeable.
+     * @see #calculateResumeRewindMillis(long, long)
+     */
+    public static final long RESUME_REWIND_MIN_MILLIS = 2_000;
+    /**
+     * Rewind by one second every this many seconds of pause when resuming.
+     * @see #calculateResumeRewindMillis(long, long)
+     */
+    public static final long RESUME_REWIND_PAUSE_DIVISOR = 10;
+
     private static final FormattersProvider FORMATTERS_PROVIDER = new FormattersProvider();
 
     @Retention(SOURCE)
@@ -506,6 +523,66 @@ public final class PlayerHelper {
         return Integer.parseInt(Objects.requireNonNull(player.getPrefs().getString(
                 player.getContext().getString(R.string.seek_duration_key),
                 player.getContext().getString(R.string.seek_duration_default_value))));
+    }
+
+    /**
+     * @param player the player from which to obtain preferences
+     * @return how many milliseconds the hardware "previous" media button should rewind by, or 0 if
+     *         it should play the previous stream instead
+     */
+    public static int retrieveHeadsetPreviousSeekDurationFromPreferences(final Player player) {
+        return retrieveIntFromStringPreference(player, R.string.headset_previous_action_key,
+                R.string.headset_action_default_value);
+    }
+
+    /**
+     * @param player the player from which to obtain preferences
+     * @return how many milliseconds the hardware "next" media button should fast-forward by, or 0
+     *         if it should play the next stream instead
+     */
+    public static int retrieveHeadsetNextSeekDurationFromPreferences(final Player player) {
+        return retrieveIntFromStringPreference(player, R.string.headset_next_action_key,
+                R.string.headset_action_default_value);
+    }
+
+    /**
+     * @param player the player from which to obtain preferences
+     * @return the maximum number of milliseconds to rewind by when resuming after a pause, or 0 if
+     *         the feature is disabled
+     */
+    public static int retrieveResumeRewindMaxDurationFromPreferences(final Player player) {
+        return retrieveIntFromStringPreference(player, R.string.resume_rewind_key,
+                R.string.resume_rewind_default_value);
+    }
+
+    private static int retrieveIntFromStringPreference(final Player player,
+                                                       @StringRes final int key,
+                                                       @StringRes final int defaultValue) {
+        final String defaultString = player.getContext().getString(defaultValue);
+        try {
+            return Integer.parseInt(Objects.requireNonNull(player.getPrefs().getString(
+                    player.getContext().getString(key), defaultString)));
+        } catch (final NumberFormatException e) {
+            return Integer.parseInt(defaultString);
+        }
+    }
+
+    /**
+     * Calculates how far back playback should resume after a pause, so that the user can recall
+     * what was going on. Short pauses do not cause any rewind, then the rewind duration grows
+     * proportionally to the duration of the pause, up to the provided limit.
+     *
+     * @param pauseDurationMillis for how long the player has been paused
+     * @param maxRewindMillis the maximum rewind duration, or 0 if the feature is disabled
+     * @return how many milliseconds to rewind by, between 0 and {@code maxRewindMillis}
+     */
+    public static long calculateResumeRewindMillis(final long pauseDurationMillis,
+                                                   final long maxRewindMillis) {
+        if (maxRewindMillis <= 0 || pauseDurationMillis < RESUME_REWIND_MIN_PAUSE_MILLIS) {
+            return 0;
+        }
+        return Math.min(maxRewindMillis, Math.max(RESUME_REWIND_MIN_MILLIS,
+                pauseDurationMillis / RESUME_REWIND_PAUSE_DIVISOR));
     }
 
     // endregion

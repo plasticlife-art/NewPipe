@@ -53,6 +53,34 @@
         <item>30000</item>
     </string-array>
 
+    <string name="headset_previous_action_key">headset_previous_action</string>
+    <string name="headset_next_action_key">headset_next_action</string>
+    <string name="headset_action_default_value">0</string>
+    <!-- 0 means "play previous/next stream", any other value is a seek duration in ms -->
+    <string-array name="headset_action_values">
+        <item>@string/headset_action_default_value</item>
+        <item>5000</item>
+        <item>10000</item>
+        <item>15000</item>
+        <item>20000</item>
+        <item>25000</item>
+        <item>30000</item>
+        <item>60000</item>
+    </string-array>
+
+    <string name="resume_rewind_key">resume_rewind</string>
+    <string name="resume_rewind_default_value">0</string>
+    <!-- 0 means disabled, any other value is the maximum rewind duration in ms -->
+    <string-array name="resume_rewind_values">
+        <item>@string/resume_rewind_default_value</item>
+        <item>5000</item>
+        <item>10000</item>
+        <item>15000</item>
+        <item>20000</item>
+        <item>30000</item>
+        <item>60000</item>
+    </string-array>
+
     <string name="progressive_load_interval_key">progressive_load_interval</string>
     <string name="progressive_load_interval_default_value">64</string>
     <string name="progressive_load_interval_exoplayer_default_value">exoplayer_default</string>

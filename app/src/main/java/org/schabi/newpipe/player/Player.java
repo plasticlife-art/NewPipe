@@ -56,6 +56,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.support.v4.media.session.MediaSessionCompat;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.LayoutInflater;
 
@@ -174,6 +175,7 @@ public final class Player implements PlaybackListener, Listener {
     //////////////////////////////////////////////////////////////////////////*/
 
     public static final int PLAY_PREV_ACTIVATION_LIMIT_MILLIS = 5000; // 5 seconds
+    private static final long PAUSE_TIME_UNSET = -1;
     public static final int PROGRESS_LOOP_INTERVAL_MILLIS = 1000; // 1 second
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -238,6 +240,15 @@ public final class Player implements PlaybackListener, Listener {
      */
     private boolean isAudioOnly = false;
     private boolean isPrepared = false;
+
+    /**
+     * The {@link SystemClock#elapsedRealtime()} at which playback of {@link #pausedItem} was
+     * paused, or {@link #PAUSE_TIME_UNSET} if the player is not paused or the position was changed
+     * while paused. Used to rewind a bit when resuming after a pause.
+     */
+    private long pauseTimeMillis = PAUSE_TIME_UNSET;
+    @Nullable
+    private PlayQueueItem pausedItem = null;
 
     /*//////////////////////////////////////////////////////////////////////////
     // UIs, listeners and disposables
@@ -1060,6 +1071,17 @@ public final class Player implements PlaybackListener, Listener {
                     + "playWhenReady = [" + playWhenReady + "], "
                     + "reason = [" + reason + "]");
         }
+
+        // keep track of when playback was paused, regardless of what caused the pause (the user,
+        // loss of audio focus, headphones being unplugged, ...)
+        if (playWhenReady || playQueue == null) {
+            pauseTimeMillis = PAUSE_TIME_UNSET;
+            pausedItem = null;
+        } else {
+            pauseTimeMillis = SystemClock.elapsedRealtime();
+            pausedItem = playQueue.getItem();
+        }
+
         final int playbackState = exoPlayerIsNull()
                 ? com.google.android.exoplayer2.Player.STATE_IDLE
                 : simpleExoPlayer.getPlaybackState();
@@ -1452,6 +1474,11 @@ public final class Player implements PlaybackListener, Listener {
                     + "newPositionMs = [" + newPosition.positionMs + "], "
                     + "discontinuityReason = [" + discontinuityReason + "]");
         }
+        // the position was changed while paused (e.g. the user seeked or another stream was
+        // selected), so there is no point in rewinding when playback is resumed
+        pauseTimeMillis = PAUSE_TIME_UNSET;
+        pausedItem = null;
+
         if (playQueue == null) {
             return;
         }
@@ -1730,9 +1757,12 @@ public final class Player implements PlaybackListener, Listener {
         }
     }
 
-    private void seekBy(final long offsetMillis) {
+    public void seekBy(final long offsetMillis) {
         if (DEBUG) {
             Log.d(TAG, "seekBy() called with: offsetMillis = [" + offsetMillis + "]");
+        }
+        if (exoPlayerIsNull()) {
+            return;
         }
         seekTo(simpleExoPlayer.getCurrentPosition() + offsetMillis);
     }
@@ -1765,6 +1795,8 @@ public final class Player implements PlaybackListener, Listener {
             } else {
                 playQueue.setIndex(0);
             }
+        } else {
+            rewindAfterPauseIfNeeded();
         }
 
         if (isStopped()) {
@@ -1775,6 +1807,33 @@ public final class Player implements PlaybackListener, Listener {
 
         simpleExoPlayer.play();
         saveStreamProgressState();
+    }
+
+    /**
+     * If the user enabled the corresponding setting, rewinds a bit before resuming playback, so
+     * that the user can recall what was going on. The longer the pause, the longer the rewind.
+     */
+    private void rewindAfterPauseIfNeeded() {
+        final long pauseTime = pauseTimeMillis;
+        final PlayQueueItem item = pausedItem;
+        pauseTimeMillis = PAUSE_TIME_UNSET;
+        pausedItem = null;
+
+        if (pauseTime == PAUSE_TIME_UNSET || item == null || playQueue == null
+                || item != playQueue.getItem() || getPlayWhenReady() || isLive()) {
+            return;
+        }
+
+        final long rewindMillis = PlayerHelper.calculateResumeRewindMillis(
+                SystemClock.elapsedRealtime() - pauseTime,
+                PlayerHelper.retrieveResumeRewindMaxDurationFromPreferences(this));
+        if (DEBUG) {
+            Log.d(TAG, "rewindAfterPauseIfNeeded() rewinding by " + rewindMillis + "ms");
+        }
+        if (rewindMillis > 0) {
+            seekBy(-rewindMillis);
+            triggerProgressUpdate();
+        }
     }
 
     public void pause() {

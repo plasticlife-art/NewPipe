@@ -10,9 +10,11 @@ import android.os.Build;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.IntentCompat;
 import androidx.media.session.MediaButtonReceiver;
 
 import com.google.android.exoplayer2.ForwardingPlayer;
@@ -22,6 +24,7 @@ import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.player.Player;
+import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.notification.NotificationActionData;
 import org.schabi.newpipe.player.notification.NotificationConstants;
 import org.schabi.newpipe.player.ui.PlayerUi;
@@ -73,7 +76,8 @@ public class MediaSessionPlayerUi extends PlayerUi
         // It seems like events from the Media Control UI in the notification area don't go through
         // this function, so it's safe to just ignore all events in case we want to ignore the
         // hardware media buttons. Returning true stops all further event processing of the system.
-        sessionConnector.setMediaButtonEventHandler((p, i) -> shouldIgnoreHardwareMediaButtons);
+        sessionConnector.setMediaButtonEventHandler((p, i) ->
+                shouldIgnoreHardwareMediaButtons || handleHardwareSeekButtons(i));
 
         // listen to changes to ignore_hardware_media_buttons_key
         updateShouldIgnoreHardwareMediaButtons(player.getPrefs());
@@ -119,6 +123,46 @@ public class MediaSessionPlayerUi extends PlayerUi
                 sharedPreferences.getBoolean(ignoreHardwareMediaButtonsKey, false);
     }
 
+
+    /**
+     * If the user chose so in settings, makes the hardware "previous" and "next" media buttons
+     * (e.g. the ones on a headset) rewind and fast-forward instead of changing the current stream.
+     *
+     * @param intent the media button intent, containing the key event
+     * @return whether the event was handled here and should therefore not be processed further
+     */
+    private boolean handleHardwareSeekButtons(@NonNull final Intent intent) {
+        final KeyEvent event =
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent.class);
+        if (event == null) {
+            return false;
+        }
+
+        final long seekOffsetMillis;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                seekOffsetMillis =
+                        -PlayerHelper.retrieveHeadsetPreviousSeekDurationFromPreferences(player);
+                break;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                seekOffsetMillis =
+                        PlayerHelper.retrieveHeadsetNextSeekDurationFromPreferences(player);
+                break;
+            default:
+                return false;
+        }
+
+        if (seekOffsetMillis == 0) {
+            return false; // the user wants the default behavior for this button
+        }
+
+        // seek only once per button press, but consume all related events (i.e. also key up)
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            player.seekBy(seekOffsetMillis);
+            player.triggerProgressUpdate();
+        }
+        return true;
+    }
 
     public void handleMediaButtonIntent(final Intent intent) {
         MediaButtonReceiver.handleIntent(mediaSession, intent);

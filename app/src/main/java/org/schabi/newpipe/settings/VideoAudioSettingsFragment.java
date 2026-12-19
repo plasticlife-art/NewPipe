@@ -7,6 +7,7 @@ import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.widget.Toast;
 
+import androidx.annotation.StringRes;
 import androidx.preference.ListPreference;
 
 import com.google.android.material.snackbar.Snackbar;
@@ -27,6 +28,8 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
 
         updateSeekOptions();
         updateResolutionOptions();
+        setupHeadsetActionOptions();
+        setupResumeRewindOptions();
         listener = (sharedPreferences, key) -> {
 
             // on M and above, if user chooses to minimise to popup player on exit
@@ -173,6 +176,55 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
                             Toast.LENGTH_LONG);
             toast.show();
         }
+    }
+
+    /**
+     * Fill in the entries of the preferences that allow choosing what the hardware "previous" and
+     * "next" media buttons should do: either the default action or seeking by some seconds.
+     */
+    private void setupHeadsetActionOptions() {
+        setupDurationOptions(R.string.headset_previous_action_key,
+                R.string.headset_action_play_previous, R.string.headset_action_rewind);
+        setupDurationOptions(R.string.headset_next_action_key,
+                R.string.headset_action_play_next, R.string.headset_action_fast_forward);
+    }
+
+    /**
+     * Fill in the entries of the preference that allows choosing how far back playback should
+     * resume at most after a pause, and explain in the summary how it works.
+     */
+    private void setupResumeRewindOptions() {
+        setupDurationOptions(R.string.resume_rewind_key,
+                R.string.resume_rewind_off, R.string.resume_rewind_up_to);
+        final ListPreference resumeRewind = requirePreference(R.string.resume_rewind_key);
+        resumeRewind.setSummaryProvider(preference ->
+                getString(R.string.resume_rewind_summary, resumeRewind.getEntry()));
+    }
+
+    /**
+     * Fill in the entries of a list preference whose values are durations in milliseconds, with 0
+     * having a special meaning.
+     *
+     * @param key the key of the list preference, which must already have entry values
+     * @param zeroEntry the string to show for the value 0
+     * @param durationEntry the string to show for the other values, with a placeholder which will
+     *                      be replaced with the localized duration (e.g. "10 seconds")
+     */
+    private void setupDurationOptions(@StringRes final int key,
+                                      @StringRes final int zeroEntry,
+                                      @StringRes final int durationEntry) {
+        final ListPreference preference = requirePreference(key);
+        final CharSequence[] values = preference.getEntryValues();
+        final CharSequence[] entries = new CharSequence[values.length];
+        for (int i = 0; i < values.length; i++) {
+            final int seconds =
+                    Integer.parseInt(values[i].toString()) / (int) DateUtils.SECOND_IN_MILLIS;
+            entries[i] = seconds == 0
+                    ? getString(zeroEntry)
+                    : getString(durationEntry,
+                            getResources().getQuantityString(R.plurals.seconds, seconds, seconds));
+        }
+        preference.setEntries(entries);
     }
 
     @Override

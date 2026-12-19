@@ -91,6 +91,16 @@
     <string name="clear_queue_confirmation_description">The active player queue will be replaced</string>
     <string name="ignore_hardware_media_buttons_title">Ignore hardware media button events</string>
     <string name="ignore_hardware_media_buttons_summary">Useful, for instance, if you are using a headset with broken physical buttons</string>
+    <string name="headset_previous_action_title">Hardware \"previous\" media button action</string>
+    <string name="headset_next_action_title">Hardware \"next\" media button action</string>
+    <string name="headset_action_play_previous">Play previous stream</string>
+    <string name="headset_action_play_next">Play next stream</string>
+    <string name="headset_action_rewind">Rewind %s</string>
+    <string name="headset_action_fast_forward">Fast-forward %s</string>
+    <string name="resume_rewind_title">Rewind when resuming after a pause</string>
+    <string name="resume_rewind_summary">%s. The longer the pause, the further back playback resumes</string>
+    <string name="resume_rewind_off">Off</string>
+    <string name="resume_rewind_up_to">Up to %s</string>
     <string name="show_comments_title">Show comments</string>
     <string name="show_comments_summary">Turn off to hide comments</string>
     <string name="show_next_and_similar_title">Show \'Next\' and \'Similar\' videos</string>
