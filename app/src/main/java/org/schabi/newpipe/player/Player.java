@@ -81,6 +81,7 @@ import com.google.android.exoplayer2.text.CueGroup;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.video.VideoSize;
 
 import org.schabi.newpipe.MainActivity;
@@ -122,6 +123,7 @@ import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
@@ -176,6 +178,15 @@ public final class Player implements PlaybackListener, Listener {
 
     public static final int PLAY_PREV_ACTIVATION_LIMIT_MILLIS = 5000; // 5 seconds
     private static final long PAUSE_TIME_UNSET = -1;
+    private static final int HTTP_FORBIDDEN = 403;
+    /**
+     * How many times in a row to try reloading a stream after the server answered with HTTP 403.
+     */
+    private static final int MAX_FORBIDDEN_ERROR_RELOADS = 3;
+    /**
+     * If no HTTP 403 happened for this long, the reload attempts start counting from zero again.
+     */
+    private static final long FORBIDDEN_ERROR_RELOADS_RESET_MILLIS = 60_000;
     public static final int PROGRESS_LOOP_INTERVAL_MILLIS = 1000; // 1 second
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -249,6 +260,12 @@ public final class Player implements PlaybackListener, Listener {
     private long pauseTimeMillis = PAUSE_TIME_UNSET;
     @Nullable
     private PlayQueueItem pausedItem = null;
+
+    // used to limit how many times in a row a stream is reloaded after HTTP 403 errors
+    @Nullable
+    private PlayQueueItem forbiddenErrorItem = null;
+    private long forbiddenErrorTimeMillis = 0;
+    private int forbiddenErrorReloads = 0;
 
     /*//////////////////////////////////////////////////////////////////////////
     // UIs, listeners and disposables
@@ -1583,6 +1600,17 @@ public final class Player implements PlaybackListener, Listener {
         Log.e(TAG, "ExoPlayer - onPlayerError() called with:", error);
 
         saveStreamProgressState();
+
+        if (reloadStreamAfterForbiddenError(error)) {
+            // Inform the user that we are reloading the stream by
+            // switching to the buffering state
+            onBuffering();
+            if (fragmentListener != null) {
+                fragmentListener.onPlayerError(error, true);
+            }
+            return;
+        }
+
         boolean isCatchableException = false;
 
         switch (error.errorCode) {
@@ -1631,6 +1659,54 @@ public final class Player implements PlaybackListener, Listener {
         if (fragmentListener != null) {
             fragmentListener.onPlayerError(error, isCatchableException);
         }
+    }
+
+    /**
+     * Services may start refusing to serve a stream some time after its urls were obtained, e.g.
+     * because they expired, by answering with HTTP 403. In that case fetching the stream info
+     * again usually yields working urls, so do that and resume playback from the current
+     * position, instead of giving up on the stream. To avoid reloading forever if the fresh urls
+     * do not work either, only a few attempts in a row are made for the same stream.
+     *
+     * @param error the error produced by the player
+     * @return whether the error was handled by reloading the current stream
+     */
+    private boolean reloadStreamAfterForbiddenError(@NonNull final PlaybackException error) {
+        if (error.errorCode != ERROR_CODE_IO_BAD_HTTP_STATUS
+                || !(error.getCause() instanceof HttpDataSource.InvalidResponseCodeException)
+                || ((HttpDataSource.InvalidResponseCodeException) error.getCause()).responseCode
+                != HTTP_FORBIDDEN
+                || playQueue == null || exoPlayerIsNull()) {
+            return false;
+        }
+
+        final PlayQueueItem item = playQueue.getItem();
+        if (item == null) {
+            return false;
+        }
+
+        final long now = SystemClock.elapsedRealtime();
+        if (item != forbiddenErrorItem
+                || now - forbiddenErrorTimeMillis > FORBIDDEN_ERROR_RELOADS_RESET_MILLIS) {
+            forbiddenErrorReloads = 0;
+        }
+        if (forbiddenErrorReloads >= MAX_FORBIDDEN_ERROR_RELOADS) {
+            return false;
+        }
+        forbiddenErrorItem = item;
+        forbiddenErrorTimeMillis = now;
+        forbiddenErrorReloads++;
+
+        if (DEBUG) {
+            Log.d(TAG, "Reloading stream after HTTP 403, attempt " + forbiddenErrorReloads);
+        }
+
+        // make sure the stream info, and thus the stream urls, are fetched again
+        InfoCache.getInstance()
+                .removeInfo(item.getServiceId(), item.getUrl(), InfoCache.Type.STREAM);
+        setRecovery();
+        reloadPlayQueueManager();
+        return true;
     }
 
     private void createErrorNotification(@NonNull final PlaybackException error) {
