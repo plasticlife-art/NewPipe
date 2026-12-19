@@ -28,7 +28,7 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
 
         updateSeekOptions();
         updateResolutionOptions();
-        setupHeadsetActionOptions();
+        setupHardwareMediaButtonOptions();
         setupResumeRewindOptions();
         listener = (sharedPreferences, key) -> {
 
@@ -179,14 +179,33 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
     }
 
     /**
-     * Fill in the entries of the preferences that allow choosing what the hardware "previous" and
-     * "next" media buttons should do: either the default action or seeking by some seconds.
+     * Set up the preferences that allow choosing what the hardware media buttons should do: fill in
+     * the entries of the seek durations, and enable them only if the chosen action is a seek.
      */
-    private void setupHeadsetActionOptions() {
-        setupDurationOptions(R.string.headset_previous_action_key,
-                R.string.headset_action_play_previous, R.string.headset_action_rewind);
-        setupDurationOptions(R.string.headset_next_action_key,
-                R.string.headset_action_play_next, R.string.headset_action_fast_forward);
+    private void setupHardwareMediaButtonOptions() {
+        setupHardwareMediaButtonOptions(R.string.hardware_previous_action_key,
+                R.string.hardware_previous_duration_key);
+        setupHardwareMediaButtonOptions(R.string.hardware_next_action_key,
+                R.string.hardware_next_duration_key);
+        setupHardwareMediaButtonOptions(R.string.hardware_rewind_action_key,
+                R.string.hardware_rewind_duration_key);
+        setupHardwareMediaButtonOptions(R.string.hardware_fast_forward_action_key,
+                R.string.hardware_fast_forward_duration_key);
+    }
+
+    private void setupHardwareMediaButtonOptions(@StringRes final int actionKey,
+                                                 @StringRes final int durationKey) {
+        setupDurationOptions(durationKey, 0, 0);
+
+        final ListPreference action = requirePreference(actionKey);
+        final ListPreference duration = requirePreference(durationKey);
+        final List<String> seekActions = List.of(getString(R.string.hardware_action_seek),
+                getString(R.string.hardware_action_seek_while_held));
+        duration.setEnabled(seekActions.contains(action.getValue()));
+        action.setOnPreferenceChangeListener((preference, newValue) -> {
+            duration.setEnabled(seekActions.contains(newValue));
+            return true;
+        });
     }
 
     /**
@@ -202,13 +221,13 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
     }
 
     /**
-     * Fill in the entries of a list preference whose values are durations in milliseconds, with 0
-     * having a special meaning.
+     * Fill in the entries of a list preference whose values are durations in milliseconds.
      *
      * @param key the key of the list preference, which must already have entry values
-     * @param zeroEntry the string to show for the value 0
+     * @param zeroEntry the string to show for the value 0, or 0 if it has no special meaning
      * @param durationEntry the string to show for the other values, with a placeholder which will
-     *                      be replaced with the localized duration (e.g. "10 seconds")
+     *                      be replaced with the localized duration (e.g. "10 seconds"), or 0 to
+     *                      show just the localized duration
      */
     private void setupDurationOptions(@StringRes final int key,
                                       @StringRes final int zeroEntry,
@@ -219,10 +238,13 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
         for (int i = 0; i < values.length; i++) {
             final int seconds =
                     Integer.parseInt(values[i].toString()) / (int) DateUtils.SECOND_IN_MILLIS;
-            entries[i] = seconds == 0
-                    ? getString(zeroEntry)
-                    : getString(durationEntry,
-                            getResources().getQuantityString(R.plurals.seconds, seconds, seconds));
+            final String duration =
+                    getResources().getQuantityString(R.plurals.seconds, seconds, seconds);
+            if (seconds == 0 && zeroEntry != 0) {
+                entries[i] = getString(zeroEntry);
+            } else {
+                entries[i] = durationEntry == 0 ? duration : getString(durationEntry, duration);
+            }
         }
         preference.setEntries(entries);
     }

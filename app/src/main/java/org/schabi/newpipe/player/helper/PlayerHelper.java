@@ -527,22 +527,14 @@ public final class PlayerHelper {
 
     /**
      * @param player the player from which to obtain preferences
-     * @return how many milliseconds the hardware "previous" media button should rewind by, or 0 if
-     *         it should play the previous stream instead
+     * @param durationKey the key of the preference containing the seek duration of a hardware
+     *                    media button
+     * @return how many milliseconds that hardware media button should seek by
      */
-    public static int retrieveHeadsetPreviousSeekDurationFromPreferences(final Player player) {
-        return retrieveIntFromStringPreference(player, R.string.headset_previous_action_key,
-                R.string.headset_action_default_value);
-    }
-
-    /**
-     * @param player the player from which to obtain preferences
-     * @return how many milliseconds the hardware "next" media button should fast-forward by, or 0
-     *         if it should play the next stream instead
-     */
-    public static int retrieveHeadsetNextSeekDurationFromPreferences(final Player player) {
-        return retrieveIntFromStringPreference(player, R.string.headset_next_action_key,
-                R.string.headset_action_default_value);
+    public static int retrieveHardwareButtonSeekDurationFromPreferences(
+            final Player player, @StringRes final int durationKey) {
+        return retrieveIntFromStringPreference(player, durationKey,
+                R.string.hardware_duration_default_value);
     }
 
     /**

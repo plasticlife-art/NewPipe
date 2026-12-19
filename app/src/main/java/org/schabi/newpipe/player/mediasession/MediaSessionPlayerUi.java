@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
@@ -14,6 +17,7 @@ import android.view.KeyEvent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.core.content.IntentCompat;
 import androidx.media.session.MediaButtonReceiver;
 
@@ -40,6 +44,14 @@ import java.util.stream.IntStream;
 public class MediaSessionPlayerUi extends PlayerUi
         implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String TAG = "MediaSessUi";
+    /**
+     * How often to seek while a hardware media button is held.
+     */
+    private static final long HOLD_TO_SEEK_INTERVAL_MILLIS = 600;
+    /**
+     * For how long to keep seeking at most while a hardware media button is held.
+     */
+    private static final long HOLD_TO_SEEK_MAX_DURATION_MILLIS = 15_000;
 
     @NonNull
     private final MediaSessionCompat mediaSession;
@@ -51,6 +63,10 @@ public class MediaSessionPlayerUi extends PlayerUi
 
     // used to check whether any notification action changed, before sending costly updates
     private List<NotificationActionData> prevNotificationActions = List.of();
+
+    private final Handler holdToSeekHandler = new Handler(Looper.getMainLooper());
+    @Nullable
+    private Runnable holdToSeekRunnable = null;
 
 
     public MediaSessionPlayerUi(@NonNull final Player player,
@@ -77,7 +93,7 @@ public class MediaSessionPlayerUi extends PlayerUi
         // this function, so it's safe to just ignore all events in case we want to ignore the
         // hardware media buttons. Returning true stops all further event processing of the system.
         sessionConnector.setMediaButtonEventHandler((p, i) ->
-                shouldIgnoreHardwareMediaButtons || handleHardwareSeekButtons(i));
+                shouldIgnoreHardwareMediaButtons || handleHardwareMediaButtons(i));
 
         // listen to changes to ignore_hardware_media_buttons_key
         updateShouldIgnoreHardwareMediaButtons(player.getPrefs());
@@ -94,6 +110,7 @@ public class MediaSessionPlayerUi extends PlayerUi
     @Override
     public void destroyPlayer() {
         super.destroyPlayer();
+        stopHoldToSeek();
         player.getPrefs().unregisterOnSharedPreferenceChangeListener(this);
         sessionConnector.setMediaButtonEventHandler(null);
         sessionConnector.setPlayer(null);
@@ -125,43 +142,124 @@ public class MediaSessionPlayerUi extends PlayerUi
 
 
     /**
-     * If the user chose so in settings, makes the hardware "previous" and "next" media buttons
-     * (e.g. the ones on a headset) rewind and fast-forward instead of changing the current stream.
+     * Makes the hardware "previous", "next", "rewind" and "fast-forward" media buttons (e.g. the
+     * ones on a headset) do what the user chose in settings.
      *
      * @param intent the media button intent, containing the key event
      * @return whether the event was handled here and should therefore not be processed further
      */
-    private boolean handleHardwareSeekButtons(@NonNull final Intent intent) {
+    private boolean handleHardwareMediaButtons(@NonNull final Intent intent) {
         final KeyEvent event =
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent.class);
         if (event == null) {
             return false;
         }
 
-        final long seekOffsetMillis;
+        final boolean forward;
+        final boolean changesStreamByDefault;
+        @StringRes final int actionKey;
+        @StringRes final int durationKey;
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                seekOffsetMillis =
-                        -PlayerHelper.retrieveHeadsetPreviousSeekDurationFromPreferences(player);
+                forward = false;
+                changesStreamByDefault = true;
+                actionKey = R.string.hardware_previous_action_key;
+                durationKey = R.string.hardware_previous_duration_key;
                 break;
             case KeyEvent.KEYCODE_MEDIA_NEXT:
-                seekOffsetMillis =
-                        PlayerHelper.retrieveHeadsetNextSeekDurationFromPreferences(player);
+                forward = true;
+                changesStreamByDefault = true;
+                actionKey = R.string.hardware_next_action_key;
+                durationKey = R.string.hardware_next_duration_key;
+                break;
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                forward = false;
+                changesStreamByDefault = false;
+                actionKey = R.string.hardware_rewind_action_key;
+                durationKey = R.string.hardware_rewind_duration_key;
+                break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                forward = true;
+                changesStreamByDefault = false;
+                actionKey = R.string.hardware_fast_forward_action_key;
+                durationKey = R.string.hardware_fast_forward_duration_key;
                 break;
             default:
                 return false;
         }
 
-        if (seekOffsetMillis == 0) {
-            return false; // the user wants the default behavior for this button
+        final String changeStreamAction = context.getString(R.string.hardware_action_change_stream);
+        final String seekWhileHeldAction =
+                context.getString(R.string.hardware_action_seek_while_held);
+        final String action = player.getPrefs().getString(context.getString(actionKey),
+                changesStreamByDefault ? changeStreamAction : seekWhileHeldAction);
+        final boolean isFirstKeyDown =
+                event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0;
+
+        if (changeStreamAction.equals(action)) {
+            if (changesStreamByDefault) {
+                return false; // changing stream is what happens by default for this button
+            } else if (isFirstKeyDown) {
+                if (forward) {
+                    player.playNext();
+                } else {
+                    player.playPrevious();
+                }
+            }
+            return true;
         }
 
-        // seek only once per button press, but consume all related events (i.e. also key up)
-        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        final long seekOffsetMillis = (forward ? 1 : -1) * (long) PlayerHelper
+                .retrieveHardwareButtonSeekDurationFromPreferences(player, durationKey);
+        if (seekWhileHeldAction.equals(action)) {
+            handleSeekWhileHeld(event, seekOffsetMillis);
+        } else if (context.getString(R.string.hardware_action_seek).equals(action)
+                && isFirstKeyDown) {
             player.seekBy(seekOffsetMillis);
             player.triggerProgressUpdate();
         }
+
+        // consume all events related to this button, even if nothing was done (e.g. key up, or
+        // if the user chose that the button should do nothing)
         return true;
+    }
+
+    /**
+     * Seeks once as soon as a hardware media button is pressed, and then keeps seeking at regular
+     * intervals until the button is released. If the button is just clicked this results in a
+     * single seek.
+     *
+     * @param event the key event of the hardware media button
+     * @param seekOffsetMillis how much to seek by each time, negative to rewind
+     */
+    private void handleSeekWhileHeld(@NonNull final KeyEvent event, final long seekOffsetMillis) {
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            stopHoldToSeek();
+        } else if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            // repeated key events are ignored, since we take care of repeating on our own
+            stopHoldToSeek();
+            final long holdStartMillis = SystemClock.elapsedRealtime();
+            holdToSeekRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    player.seekBy(seekOffsetMillis);
+                    player.triggerProgressUpdate();
+                    // stop after a while even if the button release event did not get through
+                    if (SystemClock.elapsedRealtime() - holdStartMillis
+                            < HOLD_TO_SEEK_MAX_DURATION_MILLIS) {
+                        holdToSeekHandler.postDelayed(this, HOLD_TO_SEEK_INTERVAL_MILLIS);
+                    }
+                }
+            };
+            holdToSeekRunnable.run();
+        }
+    }
+
+    private void stopHoldToSeek() {
+        if (holdToSeekRunnable != null) {
+            holdToSeekHandler.removeCallbacks(holdToSeekRunnable);
+            holdToSeekRunnable = null;
+        }
     }
 
     public void handleMediaButtonIntent(final Intent intent) {

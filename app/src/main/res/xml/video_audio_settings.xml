@@ -251,29 +251,99 @@
             app:iconSpaceReserved="false" />
 
         <ListPreference
-            android:defaultValue="@string/headset_action_default_value"
-            android:entryValues="@array/headset_action_values"
-            android:key="@string/headset_previous_action_key"
-            android:title="@string/headset_previous_action_title"
-            app:singleLineTitle="false"
-            app:iconSpaceReserved="false"
-            app:useSimpleSummaryProvider="true" />
-
-        <ListPreference
-            android:defaultValue="@string/headset_action_default_value"
-            android:entryValues="@array/headset_action_values"
-            android:key="@string/headset_next_action_key"
-            android:title="@string/headset_next_action_title"
-            app:singleLineTitle="false"
-            app:iconSpaceReserved="false"
-            app:useSimpleSummaryProvider="true" />
-
-        <ListPreference
             android:defaultValue="@string/resume_rewind_default_value"
             android:entryValues="@array/resume_rewind_values"
             android:key="@string/resume_rewind_key"
             android:title="@string/resume_rewind_title"
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:layout="@layout/settings_category_header_layout"
+        android:title="@string/settings_category_hardware_media_buttons_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false">
+
+        <Preference
+            android:selectable="false"
+            android:summary="@string/hardware_media_buttons_summary"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_action_change_stream"
+            android:entries="@array/hardware_backward_action_descriptions"
+            android:entryValues="@array/hardware_action_values"
+            android:key="@string/hardware_previous_action_key"
+            android:title="@string/hardware_previous_action_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_duration_default_value"
+            android:entryValues="@array/hardware_duration_values"
+            android:key="@string/hardware_previous_duration_key"
+            android:title="@string/hardware_previous_duration_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_action_change_stream"
+            android:entries="@array/hardware_forward_action_descriptions"
+            android:entryValues="@array/hardware_action_values"
+            android:key="@string/hardware_next_action_key"
+            android:title="@string/hardware_next_action_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_duration_default_value"
+            android:entryValues="@array/hardware_duration_values"
+            android:key="@string/hardware_next_duration_key"
+            android:title="@string/hardware_next_duration_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_action_seek_while_held"
+            android:entries="@array/hardware_backward_action_descriptions"
+            android:entryValues="@array/hardware_action_values"
+            android:key="@string/hardware_rewind_action_key"
+            android:title="@string/hardware_rewind_action_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_duration_default_value"
+            android:entryValues="@array/hardware_duration_values"
+            android:key="@string/hardware_rewind_duration_key"
+            android:title="@string/hardware_rewind_duration_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_action_seek_while_held"
+            android:entries="@array/hardware_forward_action_descriptions"
+            android:entryValues="@array/hardware_action_values"
+            android:key="@string/hardware_fast_forward_action_key"
+            android:title="@string/hardware_fast_forward_action_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="@string/hardware_duration_default_value"
+            android:entryValues="@array/hardware_duration_values"
+            android:key="@string/hardware_fast_forward_duration_key"
+            android:title="@string/hardware_fast_forward_duration_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 </PreferenceScreen>

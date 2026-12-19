@@ -53,14 +53,40 @@
         <item>30000</item>
     </string-array>
 
-    <string name="headset_previous_action_key">headset_previous_action</string>
-    <string name="headset_next_action_key">headset_next_action</string>
-    <string name="headset_action_default_value">0</string>
-    <!-- 0 means "play previous/next stream", any other value is a seek duration in ms -->
-    <string-array name="headset_action_values">
-        <item>@string/headset_action_default_value</item>
+    <string name="hardware_previous_action_key">hardware_previous_action</string>
+    <string name="hardware_previous_duration_key">hardware_previous_duration</string>
+    <string name="hardware_next_action_key">hardware_next_action</string>
+    <string name="hardware_next_duration_key">hardware_next_duration</string>
+    <string name="hardware_rewind_action_key">hardware_rewind_action</string>
+    <string name="hardware_rewind_duration_key">hardware_rewind_duration</string>
+    <string name="hardware_fast_forward_action_key">hardware_fast_forward_action</string>
+    <string name="hardware_fast_forward_duration_key">hardware_fast_forward_duration</string>
+    <string name="hardware_action_change_stream">change_stream</string>
+    <string name="hardware_action_seek">seek</string>
+    <string name="hardware_action_seek_while_held">seek_while_held</string>
+    <string name="hardware_action_nothing">nothing</string>
+    <string-array name="hardware_action_values">
+        <item>@string/hardware_action_change_stream</item>
+        <item>@string/hardware_action_seek</item>
+        <item>@string/hardware_action_seek_while_held</item>
+        <item>@string/hardware_action_nothing</item>
+    </string-array>
+    <string-array name="hardware_backward_action_descriptions">
+        <item>@string/hardware_action_play_previous</item>
+        <item>@string/hardware_action_rewind</item>
+        <item>@string/hardware_action_rewind_while_held</item>
+        <item>@string/hardware_action_do_nothing</item>
+    </string-array>
+    <string-array name="hardware_forward_action_descriptions">
+        <item>@string/hardware_action_play_next</item>
+        <item>@string/hardware_action_fast_forward</item>
+        <item>@string/hardware_action_fast_forward_while_held</item>
+        <item>@string/hardware_action_do_nothing</item>
+    </string-array>
+    <string name="hardware_duration_default_value">10000</string>
+    <string-array name="hardware_duration_values">
         <item>5000</item>
-        <item>10000</item>
+        <item>@string/hardware_duration_default_value</item>
         <item>15000</item>
         <item>20000</item>
         <item>25000</item>
